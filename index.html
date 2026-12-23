@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>自動QR入場スキャナー</title>
+  <script src="https://jsdelivr.net"></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, sans-serif;
@@ -41,7 +42,6 @@
       color: white;
       margin-top: 8px;
     }
-    #start-btn:disabled { background-color: #888; }
     #video-wrap {
       display: none;
       position: relative;
@@ -124,7 +124,7 @@
     <button class="stats-refresh" onclick="refreshStats()">人数を更新</button>
   </div>
 
-  <button id="start-btn" onclick="startCamera()" disabled>プログラム準備中...</button>
+  <button id="start-btn" onclick="startCamera()">カメラを起動して自動スキャン</button>
 
   <div id="video-wrap">
     <video id="video" playsinline muted autoplay></video>
@@ -154,16 +154,6 @@
     let isSending = false;
     let timerId = null;
     let cbSeq = 0;
-
-    const libUrl = new Array('https:/', 'cdn.jsdelivr.net', 'npm', 'jsqr@1.4.0', 'dist', 'jsQR.min.js').join('/');
-    const script = document.createElement('script');
-    script.src = libUrl;
-    script.onload = function() {
-      const btn = document.getElementById('start-btn');
-      btn.disabled = false;
-      btn.innerText = 'カメラを起動して自動スキャン';
-    };
-    document.head.appendChild(script);
 
     function callGasJsonp(queryString) {
       return new Promise(function(resolve, reject) {
@@ -213,6 +203,10 @@
     refreshStats();
 
     async function startCamera() {
+      if (typeof window.jsQR !== 'function') {
+        alert('QR読み取りプログラムが読み込めていません。通信環境を確認して再読み込みしてください。');
+        return;
+      }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'environment' },
@@ -247,7 +241,7 @@
       ctx.drawImage(video, sx, sy, side, side, 0, 0, target, target);
 
       const imgData = ctx.getImageData(0, 0, target, target);
-      const code = jsQR(imgData.data, target, target, { inversionAttempts: 'attemptBoth' });
+      const code = window.jsQR(imgData.data, target, target, { inversionAttempts: 'attemptBoth' });
       if (code && code.data) {
         sendId(code.data);
       }
