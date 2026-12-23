@@ -1,206 +1,156 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>自動QR入場スキャナー</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; text-align: center; margin: 0; padding: 14px; background: #f4f4f9; }
-    .card { margin: 10px auto; max-width: 440px; padding: 12px 14px; background: #fff; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
-    .stats-label { font-size: 0.85rem; color: #666; }
-    .stats-count { font-size: 1.5rem; font-weight: bold; color: #222; margin-top: 2px; }
-    .sub-btn, .csv-btn { margin: 6px 4px 0; padding: 7px 14px; font-size: 0.85rem; border-radius: 6px; }
-    .sub-btn { border: 1px solid #ccc; background: #f8f9fa; color: #333; }
-    .csv-btn { border: none; background: #17a2b8; color: #fff; font-weight: bold; }
-    #start-btn { padding: 16px 26px; font-size: 1.1rem; font-weight: bold; border: none; border-radius: 10px; background: #28a745; color: #fff; margin-top: 6px; }
-    #video-wrap { display: none; position: relative; max-width: 400px; margin: 12px auto 0; border-radius: 12px; overflow: hidden; background: #000; }
-    #video { width: 100%; display: block; }
-    .guide-frame { position: absolute; top: 50%; left: 50%; width: 210px; height: 210px; transform: translate(-50%, -50%); border: 3px solid rgba(40,167,69,0.9); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,0.35); pointer-events: none; }
-    #result-box { margin: 14px auto; max-width: 440px; padding: 16px; border-radius: 12px; font-size: 1.1rem; font-weight: bold; display: none; }
-    .success { background: #d4edda; color: #155724; border: 2px solid #c3e6cb; }
-    .duplicate { background: #fff3cd; color: #856404; border: 2px solid #ffeeba; }
-    .error { background: #f8d7da; color: #721c24; border: 2px solid #f5c6cb; }
-    .name { font-size: 1.6rem; margin: 6px 0; }
-    .next-btn { margin-top: 10px; padding: 11px 22px; font-size: 1rem; border: none; border-radius: 8px; background: #007bff; color: #fff; }
-    .manual-box input { padding: 9px; font-size: 1rem; width: 60%; border: 1px solid #ccc; border-radius: 6px; }
-    .manual-box button { padding: 9px 15px; font-size: 1rem; border: none; border-radius: 6px; background: #555; color: #fff; }
-    .list-wrap { margin-top: 10px; max-height: 260px; overflow-y: auto; text-align: left; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { padding: 7px 5px; border-bottom: 1px solid #e5e5e5; }
-    th { background: #f4f4f9; position: sticky; top: 0; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ピックルボール入場スキャナー</title>
+<style>
+body{font-family:-apple-system,sans-serif;text-align:center;margin:0;padding:14px;background:#f4f4f9}
+.card{margin:10px auto;max-width:440px;padding:12px;background:#fff;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.cnt{font-size:1.5rem;font-weight:bold;margin:4px 0}
+button{padding:9px 14px;font-size:.95rem;border:none;border-radius:8px;cursor:pointer;margin:4px}
+#start-btn{padding:16px 24px;font-size:1.1rem;font-weight:bold;background:#28a745;color:#fff}
+.sub{background:#eee;color:#333}.csv{background:#17a2b8;color:#fff;font-weight:bold}
+#video-wrap{display:none;position:relative;max-width:400px;margin:10px auto;border-radius:12px;overflow:hidden;background:#000}
+#video{width:100%;display:block}
+.frame{position:absolute;top:50%;left:50%;width:200px;height:200px;transform:translate(-50%,-50%);border:3px solid #28a745;border-radius:10px;pointer-events:none}
+#result-box{display:none;margin:12px auto;max-width:440px;padding:16px;border-radius:12px;font-weight:bold}
+.success{background:#d4edda;color:#155724}.duplicate{background:#fff3cd;color:#856404}.error{background:#f8d7da;color:#721c24}
+input{padding:9px;font-size:1rem;width:58%;border:1px solid #ccc;border-radius:6px}
+.lwrap{display:none;margin-top:8px;max-height:240px;overflow-y:auto;text-align:left}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:6px;border-bottom:1px solid #e5e5e5}
+</style>
 </head>
 <body>
-  <h2>自動QR入場スキャナー</h2>
-  <div class="card">
-    <div class="stats-label">現在の入場者数</div>
-    <div id="stats-count" class="stats-count">読み込み中...</div>
-    <div id="stats-msg" style="font-size:0.8rem; color:#c00; margin-top:4px;"></div>
-    <button class="sub-btn" type="button" onclick="refreshStats()">人数を更新</button>
-  </div>
-  <button id="start-btn" type="button" onclick="startCamera()">カメラを起動して自動スキャン</button>
-  <div id="video-wrap">
-    <video id="video" playsinline muted autoplay></video>
-    <div class="guide-frame"></div>
-  </div>
-  <div id="result-box">
-    <div id="res-status"></div>
-    <div id="res-name" class="name"></div>
-    <div id="res-detail"></div>
-    <button class="next-btn" type="button" onclick="resumeScan()">次の人をスキャン</button>
-  </div>
-  <div class="card manual-box">
-    <div style="font-size:0.85rem; color:#666; margin-bottom:6px;">QRが読み取れない場合（手入力受付）</div>
-    <input type="text" id="manual-id" placeholder="例: ID-0015">
-    <button type="button" onclick="manualCheckIn()">受付</button>
-  </div>
-  <div class="card">
-    <div style="font-weight:bold; font-size:1rem;">入場者リスト</div>
-    <div>
-      <button class="sub-btn" type="button" onclick="loadCheckedInList()">リストを表示・更新</button>
-      <button class="csv-btn" type="button" onclick="exportCsv()">CSV書き出し</button>
-    </div>
-    <div id="list-status" style="font-size:0.8rem; color:#666; margin-top:6px;"></div>
-    <div id="list-wrap" class="list-wrap" style="display:none;">
-      <table>
-        <thead><tr><th>ID</th><th>お名前</th><th>入場日時</th></tr></thead>
-        <tbody id="list-body"></tbody>
-      </table>
-    </div>
-  </div>
-  <canvas id="scan-canvas" style="display:none;"></canvas>
-  <script>
-    const GAS_URL = 'https://script.google.com/macros/s/AKfycbx1qWhPcGZTQfOFtoXOTN_saYNkJgLqQ2RnKnbz_XGAUIui334pwg7Xc8CwkKsJyfzitg/exec';
-    const expectedPrefix = new Array('https:/', 'https://google.com', 'macros', 's', '').join('/');
-    let isPaused = false, isSending = false, cbSeq = 0;
-
-    (function() {
-      const s = document.createElement('script');
-      s.src = new Array('https:/', 'cdn.jsdelivr.net', 'npm', 'jsqr@1.4.0', 'dist', 'jsQR.min.js').join('/');
-      document.head.appendChild(s);
-    })();
-
-    function callGasJsonp(queryString) {
-      return new Promise(function(resolve, reject) {
-        if (!GAS_URL || GAS_URL.indexOf(expectedPrefix) !== 0) {
-          reject(new Error('GAS_URLが未設定か形式が違います'));
-          return;
-        }
-        cbSeq += 1;
-        const cbName = 'gasCb_' + Date.now() + '_' + cbSeq;
-        const tag = document.createElement('script');
-        const timeoutId = setTimeout(function() { cleanup(); reject(new Error('タイムアウトしました')); }, 12000);
-        function cleanup() {
-          clearTimeout(timeoutId);
-          delete window[cbName];
-          if (tag.parentNode) tag.parentNode.removeChild(tag);
-        }
-        window[cbName] = function(data) { cleanup(); resolve(data); };
-        tag.onerror = function() { cleanup(); reject(new Error('GASへの接続に失敗しました')); };
-        tag.src = GAS_URL + (GAS_URL.indexOf('?') === -1 ? '?' : '&') + queryString + '&callback=' + cbName;
-        document.body.appendChild(tag);
+<h2>ピックルボール入場スキャナー</h2>
+<div class="card">
+<div>現在の入場者数</div>
+<div id="cnt" class="cnt">読み込み中...</div>
+<div id="msg" style="font-size:.8rem;color:#c00"></div>
+<button class="sub" type="button" onclick="loadStats()">人数を更新</button>
+</div>
+<button id="start-btn" type="button" onclick="startCam()">カメラを起動して自動スキャン</button>
+<div id="video-wrap"><video id="video" playsinline muted autoplay></video><div class="frame"></div></div>
+<div id="result-box">
+<div id="r-st"></div>
+<div id="r-nm" style="font-size:1.6rem;margin:6px 0"></div>
+<div id="r-id"></div>
+<button type="button" style="background:#007bff;color:#fff" onclick="resume()">次の人をスキャン</button>
+</div>
+<div class="card">
+<input id="m-id" placeholder="例: ID-0015">
+<button type="button" style="background:#555;color:#fff" onclick="manualGo()">受付</button>
+</div>
+<div class="card">
+<div style="font-weight:bold">入場者リスト</div>
+<button class="sub" type="button" onclick="loadList()">リストを表示・更新</button>
+<button class="csv" type="button" onclick="dlCsv()">CSV書き出し</button>
+<div id="l-st" style="font-size:.8rem;color:#666"></div>
+<div id="l-wrap" class="lwrap"><table><thead><tr><th>ID</th><th>お名前</th><th>入場日時</th></tr></thead><tbody id="l-body"></tbody></table></div>
+</div>
+<canvas id="cv" style="display:none"></canvas>
+<script>
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbx1qWhPcGZTQfOFtoXOTN_saYNkJgLqQ2RnKnbz_XGAUIui334pwg7Xc8CwkKsJyfzitg/exec';
+let paused = false, sending = false, seq = 0;
+const js = document.createElement('script');
+js.src = ['https:/','cdn.jsdelivr.net','npm','jsqr@1.4.0','dist','jsQR.min.js'].join('/');
+document.head.appendChild(js);
+function jsonp(q) {
+  return new Promise(function(ok, ng) {
+    seq += 1;
+    const cb = 'cb_' + Date.now() + '_' + seq;
+    const el = document.createElement('script');
+    const t = setTimeout(function() { end(); ng(new Error('タイムアウト')); }, 12000);
+    function end() { clearTimeout(t); delete window[cb]; if (el.parentNode) el.parentNode.removeChild(el); }
+    window[cb] = function(d) { end(); ok(d); };
+    el.onerror = function() { end(); ng(new Error('GAS接続失敗')); };
+    el.src = GAS_URL + (GAS_URL.indexOf('?') < 0 ? '?' : '&') + q + '&callback=' + cb;
+    document.body.appendChild(el);
+  });
+}
+function showStats(s) {
+  if (!s) return;
+  document.getElementById('cnt').textContent = '入場済 ' + s.checkedIn + ' / ' + s.total + ' 名';
+  document.getElementById('msg').textContent = '';
+}
+async function loadStats() {
+  try { showStats(await jsonp('action=stats')); }
+  catch (e) { document.getElementById('cnt').textContent = '取得エラー'; document.getElementById('msg').textContent = e.message; }
+}
+async function loadList() {
+  const st = document.getElementById('l-st');
+  st.textContent = '読み込み中...';
+  try {
+    const d = await jsonp('action=list');
+    const items = (d && d.items) ? d.items : [];
+    const tb = document.getElementById('l-body');
+    tb.textContent = '';
+    items.forEach(function(it) {
+      const tr = document.createElement('tr');
+      [it.id, it.name, it.time].forEach(function(v) {
+        const td = document.createElement('td');
+        td.textContent = v;
+        tr.appendChild(td);
       });
-    }
-
-    function updateStatsDisplay(stats) {
-      if (!stats) return;
-      document.getElementById('stats-count').innerText = '入場済 ' + stats.checkedIn + ' / ' + stats.total + ' 名';
-      document.getElementById('stats-msg').innerText = '';
-    }
-
-    async function refreshStats() {
-      try {
-        updateStatsDisplay(await callGasJsonp('action=stats'));
-      } catch (err) {
-        document.getElementById('stats-count').innerText = '取得エラー';
-        document.getElementById('stats-msg').innerText = err.message;
-      }
-    }
-
-    async function loadCheckedInList() {
-      const el = document.getElementById('list-status');
-      el.innerText = '読み込み中...';
-      try {
-        const data = await callGasJsonp('action=list');
-        const items = data && data.items ? data.items : new Array();
-        const body = document.getElementById('list-body');
-        while (body.firstChild) body.removeChild(body.firstChild);
-        for (let i = 0; i < items.length; i++) {
-          const item = items.at(i);
-          const tr = document.createElement('tr');
-          new Array(item.id, item.name, item.time).forEach(function(v) {
-            const td = document.createElement('td');
-            td.textContent = v;
-            tr.appendChild(td);
-          });
-          body.appendChild(tr);
-        }
-        document.getElementById('list-wrap').style.display = items.length > 0 ? 'block' : 'none';
-        el.innerText = '入場済み: ' + items.length + ' 件（新しい順）';
-        return items;
-      } catch (err) {
-        el.innerText = '取得に失敗しました: ' + err.message;
-        return null;
-      }
-    }
-
-    function escCsv(v) {
-      return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    }
-
-    async function exportCsv() {
-      const items = await loadCheckedInList();
-      if (!items) return;
-      if (items.length === 0) { alert('まだ入場済みのデータがありません。'); return; }
-      const lines = new Array(new Array('ID', 'お名前', 'ステータス', '入場日時').map(escCsv).join(','));
-      for (let i = 0; i < items.length; i++) {
-        const it = items.at(i);
-        lines.push(new Array(it.id, it.name, it.status, it.time).map(escCsv).join(','));
-      }
-      const blob = new Blob(new Array('\uFEFF' + lines.join('\r\n')), { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const n = new Date(), p = function(x) { return String(x).padStart(2, '0'); };
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'checked_in_' + n.getFullYear() + p(n.getMonth() + 1) + p(n.getDate()) + '_' + p(n.getHours()) + p(n.getMinutes()) + '.csv';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
-    }
-
-    async function startCamera() {
-      if (typeof window.jsQR !== 'function') {
-        alert('QR読み取りプログラムを読み込み中です。2秒ほど待ってからもう一度押してください。');
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-        const video = document.getElementById('video');
-        video.srcObject = stream;
-        await video.play();
-        document.getElementById('start-btn').style.display = 'none';
-        document.getElementById('video-wrap').style.display = 'block';
-        setInterval(scanFrame, 180);
-      } catch (err) {
-        alert('カメラを起動できませんでした: ' + err.name);
-      }
-    }
-
-    function scanFrame() {
-      if (isPaused || isSending) return;
-      const video = document.getElementById('video');
-      if (video.readyState < 2 || !video.videoWidth) return;
-      const canvas = document.getElementById('scan-canvas');
-      const side = Math.min(video.videoWidth, video.videoHeight);
-      const target = Math.min(640, side);
-      canvas.width = target;
-      canvas.height = target;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, target, target);
-      const img = ctx.getImageData(0, 0, target, target);
-      const code = window.jsQR(img.data, target, target, { inversionAttempts: 'attemptBoth' });
-      if (code && code.data) sendId(code.data);
-    }
-
-    function manualCheckIn() {
+      tb.appendChild(tr);
+    });
+    document.getElementById('l-wrap').style.display = items.length ? 'block' : 'none';
+    st.textContent = '入場済み: ' + items.length + ' 件';
+    return items;
+  } catch (e) { st.textContent = '失敗: ' + e.message; return null; }
+}
+async function dlCsv() {
+  const items = await loadList();
+  if (!items || !items.length) return;
+  const esc = function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+  const rows = [['ID','お名前','ステータス','入場日時'].map(esc).join(',')];
+  items.forEach(function(i) { rows.push([i.id, i.name, i.status, i.time].map(esc).join(',')); });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
+  a.download = 'checked_in.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+async function startCam() {
+  if (typeof window.jsQR !== 'function') { alert('QRプログラム読込中です。2秒後に再タップしてください'); return; }
+  try {
+    const v = document.getElementById('video');
+    v.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    await v.play();
+    document.getElementById('start-btn').style.display = 'none';
+    document.getElementById('video-wrap').style.display = 'block';
+    setInterval(tick, 180);
+  } catch (e) { alert('カメラ起動エラー: ' + e.name); }
+}
+function tick() {
+  if (paused || sending) return;
+  const v = document.getElementById('video');
+  if (v.readyState < 2 || !v.videoWidth) return;
+  const side = Math.min(v.videoWidth, v.videoHeight), sz = Math.min(640, side);
+  const c = document.getElementById('cv'); c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, sz, sz);
+  const r = window.jsQR(ctx.getImageData(0, 0, sz, sz).data, sz, sz, { inversionAttempts: 'attemptBoth' });
+  if (r && r.data) sendId(r.data);
+}
+function manualGo() { const v = document.getElementById('m-id').value.trim(); if (v) sendId(v); }
+async function sendId(id) {
+  if (sending) return;
+  sending = true; paused = true;
+  try {
+    const res = await jsonp('id=' + encodeURIComponent(id));
+    const b = document.getElementById('result-box');
+    b.className = res.status; b.style.display = 'block';
+    document.getElementById('r-st').textContent = res.message;
+    document.getElementById('r-nm').textContent = res.name ? res.name + ' 様' : '';
+    document.getElementById('r-id').textContent = res.id ? 'ID: ' + res.id : '';
+    document.getElementById('m-id').value = '';
+    showStats(res.stats);
+  } catch (e) { alert('通信エラー: ' + e.message); paused = false; }
+  finally { sending = false; }
+}
+function resume() { document.getElementById('result-box').style.display = 'none'; paused = false; }
+loadStats();
+</script>
+</body>
+</html>
