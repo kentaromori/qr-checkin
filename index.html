@@ -52,7 +52,7 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <canvas id="cv" style="display:none"></canvas>
 <script>
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbx1qWhPcGZTQfOFtoXOTN_saYNkJgLqQ2RnKnbz_XGAUIui334pwg7Xc8CwkKsJyfzitg/exec';
-let paused = false, sending = false, seq = 0;
+let paused = false, sending = false, seq = 0, autoTimer = null;
 const js = document.createElement('script');
 js.src = ['https:/','cdn.jsdelivr.net','npm','jsqr@1.4.0','dist','jsQR.min.js'].join('/');
 document.head.appendChild(js);
@@ -137,6 +137,7 @@ function manualGo() { const v = document.getElementById('m-id').value.trim(); if
 async function sendId(id) {
   if (sending) return;
   sending = true; paused = true;
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
   try {
     const res = await jsonp('id=' + encodeURIComponent(id));
     const b = document.getElementById('result-box');
@@ -146,11 +147,15 @@ async function sendId(id) {
     document.getElementById('r-id').textContent = res.id ? 'ID: ' + res.id : '';
     document.getElementById('m-id').value = '';
     showStats(res.stats);
+    autoTimer = setTimeout(resume, 2000);
   } catch (e) { alert('通信エラー: ' + e.message); paused = false; }
   finally { sending = false; }
 }
-function resume() { document.getElementById('result-box').style.display = 'none'; paused = false; }
-loadStats();
+function resume() {
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+  document.getElementById('result-box').style.display = 'none';
+  paused = false;
+}
 </script>
 </body>
 </html>
