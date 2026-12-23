@@ -147,12 +147,13 @@
   <canvas id="scan-canvas" style="display:none;"></canvas>
 
   <script>
-    // ▼ 
+    // ▼ ここにGASのウェブアプリURL（/execで終わるURL）を貼り付け
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbx1qWhPcGZTQfOFtoXOTN_saYNkJgLqQ2RnKnbz_XGAUIui334pwg7Xc8CwkKsJyfzitg/exec';
 
     let isPaused = false;
     let isSending = false;
     let timerId = null;
+    let cbSeq = 0;
 
     const libUrl = new Array('https:/', 'cdn.jsdelivr.net', 'npm', 'jsqr@1.4.0', 'dist', 'jsQR.min.js').join('/');
     const script = document.createElement('script');
@@ -164,6 +165,38 @@
     };
     document.head.appendChild(script);
 
+    function callGasJsonp(queryString) {
+      return new Promise(function(resolve, reject) {
+        cbSeq += 1;
+        const cbName = 'gasCb_' + Date.now() + '_' + cbSeq;
+        const tag = document.createElement('script');
+        const timeoutId = setTimeout(function() {
+          cleanup();
+          reject(new Error('タイムアウトしました'));
+        }, 12000);
+
+        function cleanup() {
+          clearTimeout(timeoutId);
+          delete window[cbName];
+          if (tag.parentNode) tag.parentNode.removeChild(tag);
+        }
+
+        window[cbName] = function(data) {
+          cleanup();
+          resolve(data);
+        };
+
+        tag.onerror = function() {
+          cleanup();
+          reject(new Error('GASへの接続に失敗しました'));
+        };
+
+        const sep = GAS_URL.indexOf('?') === -1 ? '?' : '&';
+        tag.src = GAS_URL + sep + queryString + '&callback=' + cbName;
+        document.body.appendChild(tag);
+      });
+    }
+
     function updateStatsDisplay(stats) {
       if (!stats) return;
       document.getElementById('stats-count').innerText =
@@ -172,8 +205,7 @@
 
     async function refreshStats() {
       try {
-        const res = await fetch(GAS_URL + '?action=stats', { redirect: 'follow' });
-        const data = await res.json();
+        const data = await callGasJsonp('action=stats');
         updateStatsDisplay(data);
       } catch (_) {}
     }
@@ -233,9 +265,7 @@
       isPaused = true;
 
       try {
-        const url = GAS_URL + '?id=' + encodeURIComponent(idText);
-        const res = await fetch(url, { redirect: 'follow' });
-        const data = await res.json();
+        const data = await callGasJsonp('id=' + encodeURIComponent(idText));
         showResult(data);
       } catch (err) {
         alert('通信エラーが発生しました: ' + err.message);
