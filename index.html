@@ -41,8 +41,9 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <button type="button" style="background:#007bff;color:#fff" onclick="resume()">次の人をスキャン</button>
 </div>
 <div class="card">
-<input id="m-id" placeholder="例: ID-0015">
-<button type="button" style="background:#555;color:#fff" onclick="manualGo()">受付</button>
+<input id="m-id" placeholder="名前の一部 または ID">
+<button type="button" style="background:#555;color:#fff" onclick="manualGo()">検索</button>
+<div id="s-list" style="margin-top:8px;text-align:left;font-size:.9rem"></div>
 </div>
 <div class="card">
 <div style="font-weight:bold">入場者リスト</div>
@@ -136,7 +137,53 @@ function tick() {
   const r = window.jsQR(ctx.getImageData(0, 0, sz, sz).data, sz, sz, { inversionAttempts: 'attemptBoth' });
   if (r && r.data) sendId(r.data);
 }
-function manualGo() { const v = document.getElementById('m-id').value.trim(); if (v) sendId(v); }
+async function manualGo() {
+  const q = document.getElementById('m-id').value.trim();
+  const box = document.getElementById('s-list');
+  if (!q) return;
+  box.textContent = '検索中...';
+  try {
+    const d = await jsonp('search=' + encodeURIComponent(q));
+    const list = (d && d.candidates) ? d.candidates : [];
+    renderChoices(list, box);
+  } catch (e) { box.textContent = '検索エラー: ' + e.message; }
+}
+function renderChoices(list, box) {
+  box.textContent = '';
+  if (!list.length) { box.textContent = '該当する方が見つかりませんでした'; return; }
+  const guide = document.createElement('div');
+  guide.textContent = list.length + '件見つかりました。該当する方を選んでください';
+  guide.style.cssText = 'font-size:.82rem;color:#555;margin-bottom:6px';
+  box.appendChild(guide);
+  list.forEach(function(it) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.cssText = 'display:block;width:100%;text-align:left;background:#f8f9fa;color:#111;border:1px solid #ccc;padding:10px;margin:6px 0;white-space:pre-line;line-height:1.45';
+    b.textContent = it.name + ' 様（' + it.id + '）\n' + (it.course || '未記入') + ' / ' + (it.timeSlot || '時間枠なし') + ' [' + it.status + ']';
+    b.onclick = function() { confirmChoice(it, list, box); };
+    box.appendChild(b);
+  });
+}
+function confirmChoice(it, list, box) {
+  box.textContent = '';
+  const p = document.createElement('div');
+  p.style.cssText = 'padding:10px;border:2px solid #007bff;border-radius:8px;background:#eef6ff;white-space:pre-line;line-height:1.5';
+  p.textContent = '選択中: ' + it.name + ' 様（' + it.id + '）\n' + (it.course || '未記入') + ' / ' + (it.timeSlot || '時間枠なし') + ' [' + it.status + ']';
+  const go = document.createElement('button');
+  go.type = 'button';
+  go.textContent = 'この方を受付する';
+  go.style.cssText = 'background:#28a745;color:#fff;font-weight:bold';
+  go.onclick = function() { box.textContent = ''; sendId(it.id); };
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.textContent = '選び直す';
+  back.style.cssText = 'background:#eee;color:#333';
+  back.onclick = function() { renderChoices(list, box); };
+  p.appendChild(document.createElement('br'));
+  p.appendChild(go);
+  p.appendChild(back);
+  box.appendChild(p);
+}
 async function sendId(id) {
   if (sending) return;
   sending = true; paused = true;
