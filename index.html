@@ -27,6 +27,8 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <div class="card">
 <div>現在の入場者数</div>
 <div id="cnt" class="cnt">読み込み中...</div>
+<div style="margin-top:8px;font-size:.9rem;color:#555">オープンプレイ入場者数</div>
+<div id="open-cnt" class="cnt">読み込み中...</div>
 <div id="msg" style="font-size:.8rem;color:#c00"></div>
 <button class="sub" type="button" onclick="loadStats()">人数を更新</button>
 </div>
@@ -72,6 +74,7 @@ function jsonp(q) {
 function showStats(s) {
   if (!s) return;
   document.getElementById('cnt').textContent = '入場済 ' + s.checkedIn + ' / ' + s.total + ' 名';
+  document.getElementById('open-cnt').textContent = (s.openCheckedIn || 0) + ' 名';
   document.getElementById('msg').textContent = '';
 }
 async function loadStats() {
