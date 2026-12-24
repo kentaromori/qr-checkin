@@ -23,6 +23,12 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 </style>
 </head>
 <body>
+<div id="lock-screen" class="card" style="margin-top:40px">
+<div style="font-weight:bold;margin-bottom:8px">スタッフ用パスコード</div>
+<input id="pw-in" type="password" placeholder="パスコードを入力">
+<button type="button" style="background:#28a745;color:#fff" onclick="unlock()">解除</button>
+<div id="pw-msg" style="font-size:.85rem;color:#c00;margin-top:6px"></div>
+</div>
 <h2>ピックルボール入場スキャナー</h2>
 <div class="card">
 <div>現在の入場者数</div>
@@ -56,6 +62,7 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <script>
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbx1qWhPcGZTQfOFtoXOTN_saYNkJgLqQ2RnKnbz_XGAUIui334pwg7Xc8CwkKsJyfzitg/exec';
 let paused = false, sending = false, seq = 0, autoTimer = null;
+let staffKey = sessionStorage.getItem('staffKey') || '';
 const js = document.createElement('script');
 js.src = ['https:/','cdn.jsdelivr.net','npm','jsqr@1.4.0','dist','jsQR.min.js'].join('/');
 document.head.appendChild(js);
@@ -68,7 +75,7 @@ function jsonp(q) {
     function end() { clearTimeout(t); delete window[cb]; if (el.parentNode) el.parentNode.removeChild(el); }
     window[cb] = function(d) { end(); ok(d); };
     el.onerror = function() { end(); ng(new Error('GAS接続失敗')); };
-    el.src = GAS_URL + (GAS_URL.indexOf('?') < 0 ? '?' : '&') + q + '&callback=' + cb;
+    el.src = GAS_URL + (GAS_URL.indexOf('?') < 0 ? '?' : '&') + q + '&key=' + encodeURIComponent(staffKey) + '&callback=' + cb;
     document.body.appendChild(el);
   });
 }
@@ -206,6 +213,35 @@ function resume() {
   document.getElementById('result-box').style.display = 'none';
   paused = false;
 }
+function setAppVisible(show) {
+  document.getElementById('lock-screen').style.display = show ? 'none' : 'block';
+  Array.prototype.forEach.call(document.body.children, function(el) {
+    if (el.id !== 'lock-screen' && el.id !== 'video-wrap' && el.id !== 'result-box' && el.tagName !== 'SCRIPT' && el.tagName !== 'CANVAS') {
+      el.style.display = show ? '' : 'none';
+    }
+  });
+}
+async function unlock() {
+  const v = document.getElementById('pw-in').value.trim();
+  const m = document.getElementById('pw-msg');
+  if (!v) return;
+  m.textContent = '確認中...';
+  staffKey = v;
+  try {
+    const r = await jsonp('action=auth');
+    if (r && r.ok) {
+      sessionStorage.setItem('staffKey', v);
+      m.textContent = '';
+      setAppVisible(true);
+      loadStats();
+    } else {
+      staffKey = '';
+      sessionStorage.removeItem('staffKey');
+      m.textContent = 'パスコードが違います';
+    }
+  } catch (e) { m.textContent = '確認エラー: ' + e.message; }
+}
+if (staffKey) { setAppVisible(true); loadStats(); } else { setAppVisible(false); }
 </script>
 </body>
 </html>
