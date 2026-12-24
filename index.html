@@ -49,7 +49,7 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <button class="sub" type="button" onclick="loadList()">リストを表示・更新</button>
 <button class="csv" type="button" onclick="dlCsv()">CSV書き出し</button>
 <div id="l-st" style="font-size:.8rem;color:#666"></div>
-<div id="l-wrap" class="lwrap"><table><thead><tr><th>ID</th><th>お名前</th><th>入場日時</th></tr></thead><tbody id="l-body"></tbody></table></div>
+<div id="l-wrap" class="lwrap"><table><thead><tr><th>区分</th><th>お名前</th><th>入場日時</th></tr></thead><tbody id="l-body"></tbody></table></div>
 </div>
 <canvas id="cv" style="display:none"></canvas>
 <script>
@@ -91,7 +91,7 @@ async function loadList() {
     tb.textContent = '';
     items.forEach(function(it) {
       const tr = document.createElement('tr');
-      [it.id, it.name, it.time].forEach(function(v) {
+      [it.entryType, it.name, it.time].forEach(function(v) {
         const td = document.createElement('td');
         td.textContent = v;
         tr.appendChild(td);
@@ -107,8 +107,8 @@ async function dlCsv() {
   const items = await loadList();
   if (!items || !items.length) return;
   const esc = function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-  const rows = [['ID','お名前','ステータス','入場日時'].map(esc).join(',')];
-  items.forEach(function(i) { rows.push([i.id, i.name, i.status, i.time].map(esc).join(',')); });
+  const rows = [['区分','お名前','ステータス','入場日時'].map(esc).join(',')];
+  items.forEach(function(i) { rows.push([i.entryType, i.name, i.status, i.time].map(esc).join(',')); });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
   a.download = 'checked_in.csv';
