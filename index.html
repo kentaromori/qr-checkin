@@ -85,6 +85,7 @@ function setMode(m) {
     btn.style.background = k === m ? '#007bff' : '#eee';
     btn.style.color = k === m ? '#fff' : '#333';
   });
+    if (typeof staffKey !== 'undefined' && staffKey) loadStats();
 }
 function forceEntry() { if (lastScanId) sendId(lastScanId, true); }
 function jsonp(q) {
@@ -107,7 +108,7 @@ function showStats(s) {
   document.getElementById('msg').textContent = '';
 }
 async function loadStats() {
-  try { showStats(await jsonp('action=stats')); }
+  try { showStats(await jsonp('action=stats&mode=' + encodeURIComponent(scanMode))); }
   catch (e) { document.getElementById('cnt').textContent = '取得エラー'; document.getElementById('msg').textContent = e.message; }
 }
 async function loadList() {
