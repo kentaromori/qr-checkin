@@ -16,6 +16,7 @@ button{padding:9px 14px;font-size:.95rem;border:none;border-radius:8px;cursor:po
 .frame{position:absolute;top:50%;left:50%;width:140px;height:140px;transform:translate(-50%,-50%);border:3px solid #28a745;border-radius:10px;pointer-events:none}
 #result-box{display:none;margin:12px auto;max-width:440px;padding:16px;border-radius:12px;font-weight:bold}
 .success{background:#d4edda;color:#155724}.duplicate{background:#fff3cd;color:#856404}.error{background:#f8d7da;color:#721c24}
+.slot-box{display:none;margin:8px 0;padding:10px;border-radius:8px;background:rgba(255,255,255,.92);color:#111;border:2px solid currentColor;font-size:1.15rem;line-height:1.45;white-space:pre-line}
 input{padding:9px;font-size:1rem;width:58%;border:1px solid #ccc;border-radius:6px}
 .lwrap{display:none;margin-top:8px;max-height:240px;overflow-y:auto;text-align:left}
 table{width:100%;border-collapse:collapse;font-size:.85rem}
@@ -38,12 +39,20 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <div id="msg" style="font-size:.8rem;color:#c00"></div>
 <button class="sub" type="button" onclick="loadStats()">人数を更新</button>
 </div>
+<div class="card">
+<div style="font-size:.82rem;color:#555">現在の受付モード</div>
+<button id="mode-AM" type="button" onclick="setMode('AM')">AM受付</button>
+<button id="mode-PM" type="button" onclick="setMode('PM')">PM受付</button>
+<button id="mode-ALL" type="button" onclick="setMode('ALL')">制限なし</button>
+</div>
 <button id="start-btn" type="button" onclick="startCam()">カメラを起動して自動スキャン</button>
 <div id="video-wrap"><video id="video" playsinline muted autoplay></video><div class="frame"></div></div>
 <div id="result-box">
 <div id="r-st"></div>
 <div id="r-nm" style="font-size:1.6rem;margin:6px 0"></div>
+<div id="r-slot" class="slot-box"></div>
 <div id="r-id"></div>
+<button id="force-btn" type="button" style="display:none;background:#e67e22;color:#fff;font-weight:bold" onclick="forceEntry()">例外で入場OKにする</button>
 <button type="button" style="background:#007bff;color:#fff" onclick="resume()">次の人をスキャン</button>
 </div>
 <div class="card">
@@ -61,11 +70,23 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <canvas id="cv" style="display:none"></canvas>
 <script>
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbx1qWhPcGZTQfOFtoXOTN_saYNkJgLqQ2RnKnbz_XGAUIui334pwg7Xc8CwkKsJyfzitg/exec';
-let paused = false, sending = false, seq = 0, autoTimer = null;
+let paused = false, sending = false, seq = 0, autoTimer = null, lastScanId = '';
+let scanMode = localStorage.getItem('scanMode') || 'AM';
 let staffKey = sessionStorage.getItem('staffKey') || '';
 const js = document.createElement('script');
 js.src = ['https:/','cdn.jsdelivr.net','npm','jsqr@1.4.0','dist','jsQR.min.js'].join('/');
 document.head.appendChild(js);
+function setMode(m) {
+  scanMode = m;
+  localStorage.setItem('scanMode', m);
+  ['AM', 'PM', 'ALL'].forEach(function(k) {
+    const btn = document.getElementById('mode-' + k);
+    if (!btn) return;
+    btn.style.background = k === m ? '#007bff' : '#eee';
+    btn.style.color = k === m ? '#fff' : '#333';
+  });
+}
+function forceEntry() { if (lastScanId) sendId(lastScanId, true); }
 function jsonp(q) {
   return new Promise(function(ok, ng) {
     seq += 1;
@@ -151,8 +172,7 @@ async function manualGo() {
   box.textContent = '検索中...';
   try {
     const d = await jsonp('search=' + encodeURIComponent(q));
-    const list = (d && d.candidates) ? d.candidates : [];
-    renderChoices(list, box);
+    renderChoices((d && d.candidates) ? d.candidates : [], box);
   } catch (e) { box.textContent = '検索エラー: ' + e.message; }
 }
 function renderChoices(list, box) {
@@ -191,20 +211,28 @@ function confirmChoice(it, list, box) {
   p.appendChild(back);
   box.appendChild(p);
 }
-async function sendId(id) {
+async function sendId(id, force) {
   if (sending) return;
-  sending = true; paused = true;
+  sending = true; paused = true; lastScanId = id;
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
   try {
-    const res = await jsonp('id=' + encodeURIComponent(id));
+    const q = 'id=' + encodeURIComponent(id) + '&mode=' + encodeURIComponent(scanMode) + (force ? '&force=1' : '');
+    const res = await jsonp(q);
     const b = document.getElementById('result-box');
     b.className = res.status; b.style.display = 'block';
     document.getElementById('r-st').textContent = res.message;
     document.getElementById('r-nm').textContent = res.name ? res.name + ' 様' : '';
     document.getElementById('r-id').textContent = res.id ? 'ID: ' + res.id : '';
+    const slot = document.getElementById('r-slot');
+    const lines = [];
+    if (res.course) lines.push('確定/区分: ' + res.course);
+    if (res.timeSlot) lines.push('応募時の希望: ' + res.timeSlot);
+    slot.textContent = lines.join('\n');
+    slot.style.display = lines.length ? 'block' : 'none';
+    document.getElementById('force-btn').style.display = res.wrongTime ? 'inline-block' : 'none';
     document.getElementById('m-id').value = '';
     showStats(res.stats);
-    autoTimer = setTimeout(resume, 2000);
+    if (res.status === 'success') autoTimer = setTimeout(resume, 2000);
   } catch (e) { alert('通信エラー: ' + e.message); paused = false; }
   finally { sending = false; }
 }
@@ -241,6 +269,7 @@ async function unlock() {
     }
   } catch (e) { m.textContent = '確認エラー: ' + e.message; }
 }
+setMode(scanMode);
 if (staffKey) { setAppVisible(true); loadStats(); } else { setAppVisible(false); }
 </script>
 </body>
