@@ -2,21 +2,21 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ピックルボール入場スキャナー</title>
 <style>
-body{font-family:-apple-system,sans-serif;text-align:center;margin:0;padding:14px;background:#f4f4f9}
+body{font-family:-apple-system,sans-serif;text-align:center;margin:0;padding:12px;background:#f4f4f9}
 .card{margin:10px auto;max-width:440px;padding:12px;background:#fff;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.08)}
-.cnt{font-size:1.5rem;font-weight:bold;margin:4px 0}
+.cnt{font-size:1.45rem;font-weight:bold;margin:4px 0}
 button{padding:9px 14px;font-size:.95rem;border:none;border-radius:8px;cursor:pointer;margin:4px}
-#start-btn{padding:16px 24px;font-size:1.1rem;font-weight:bold;background:#28a745;color:#fff}
+#start-btn{padding:15px 24px;font-size:1.05rem;font-weight:bold;background:#28a745;color:#fff}
 .sub{background:#eee;color:#333}.csv{background:#17a2b8;color:#fff;font-weight:bold}
 #video-wrap{display:none;position:relative;width:240px;height:240px;margin:10px auto;border-radius:12px;overflow:hidden;background:#000}
 #video{width:100%;height:100%;object-fit:cover;display:block}
 .frame{position:absolute;top:50%;left:50%;width:140px;height:140px;transform:translate(-50%,-50%);border:3px solid #28a745;border-radius:10px;pointer-events:none}
 #result-box{display:none;margin:12px auto;max-width:440px;padding:16px;border-radius:12px;font-weight:bold}
 .success{background:#d4edda;color:#155724}.duplicate{background:#fff3cd;color:#856404}.error{background:#f8d7da;color:#721c24}
-.slot-box{display:none;margin:8px 0;padding:10px;border-radius:8px;background:rgba(255,255,255,.92);color:#111;border:2px solid currentColor;font-size:1.15rem;line-height:1.45;white-space:pre-line}
+.slot-box{display:none;margin:8px 0;padding:10px;border-radius:8px;background:#fff;color:#111;border:2px solid currentColor;font-size:1.1rem;line-height:1.45;white-space:pre-line}
 input{padding:9px;font-size:1rem;width:58%;border:1px solid #ccc;border-radius:6px}
 .lwrap{display:none;margin-top:8px;max-height:240px;overflow-y:auto;text-align:left}
 table{width:100%;border-collapse:collapse;font-size:.85rem}
@@ -40,6 +40,12 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <button class="sub" type="button" onclick="loadStats()">人数を更新</button>
 </div>
 <div class="card">
+<div style="font-size:.9rem;color:#555">貸出パドル残り</div>
+<div id="paddle-cnt" class="cnt">20 本</div>
+<input id="paddle-set" type="number" min="0" value="20" style="width:90px">
+<button class="sub" type="button" onclick="savePaddle()">本数を設定</button>
+</div>
+<div class="card">
 <div style="font-size:.82rem;color:#555">現在の受付モード</div>
 <button id="mode-AM" type="button" onclick="setMode('AM')">AM受付</button>
 <button id="mode-PM" type="button" onclick="setMode('PM')">PM受付</button>
@@ -49,9 +55,11 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <div id="video-wrap"><video id="video" playsinline muted autoplay></video><div class="frame"></div></div>
 <div id="result-box">
 <div id="r-st"></div>
-<div id="r-nm" style="font-size:1.6rem;margin:6px 0"></div>
+<div id="r-nm" style="font-size:1.55rem;margin:6px 0"></div>
 <div id="r-slot" class="slot-box"></div>
 <div id="r-id"></div>
+<div id="paddle-alert" style="display:none;margin:8px 0;padding:10px;border-radius:8px;background:#fff3cd;color:#856404;border:2px solid #e67e22;font-size:1.15rem">パドル貸出者です</div>
+<button id="paddle-btn" type="button" style="display:none;background:#e67e22;color:#fff;font-weight:bold" onclick="confirmPaddle()">貸出済み</button>
 <button id="force-btn" type="button" style="display:none;background:#e67e22;color:#fff;font-weight:bold" onclick="forceEntry()">例外で入場OKにする</button>
 <button type="button" style="background:#007bff;color:#fff" onclick="resume()">次の人をスキャン</button>
 </div>
@@ -76,199 +84,151 @@ let staffKey = sessionStorage.getItem('staffKey') || '';
 const js = document.createElement('script');
 js.src = ['https:/','cdn.jsdelivr.net','npm','jsqr@1.4.0','dist','jsQR.min.js'].join('/');
 document.head.appendChild(js);
+function byId(k) { return document.getElementById(k); }
 function setMode(m) {
-  scanMode = m;
-  localStorage.setItem('scanMode', m);
-  ['AM', 'PM', 'ALL'].forEach(function(k) {
-    const btn = document.getElementById('mode-' + k);
-    if (!btn) return;
-    btn.style.background = k === m ? '#007bff' : '#eee';
-    btn.style.color = k === m ? '#fff' : '#333';
+  scanMode = m; localStorage.setItem('scanMode', m);
+  new Array('AM','PM','ALL').forEach(function(k) {
+    const b = byId('mode-' + k);
+    b.style.background = k === m ? '#007bff' : '#eee';
+    b.style.color = k === m ? '#fff' : '#333';
   });
-    if (typeof staffKey !== 'undefined' && staffKey) loadStats();
+  if (staffKey) loadStats();
 }
 function forceEntry() { if (lastScanId) sendId(lastScanId, true); }
 function jsonp(q) {
   return new Promise(function(ok, ng) {
-    seq += 1;
-    const cb = 'cb_' + Date.now() + '_' + seq;
-    const el = document.createElement('script');
+    const cb = 'cb_' + Date.now() + '_' + (++seq), el = document.createElement('script');
     const t = setTimeout(function() { end(); ng(new Error('タイムアウト')); }, 12000);
     function end() { clearTimeout(t); delete window[cb]; if (el.parentNode) el.parentNode.removeChild(el); }
     window[cb] = function(d) { end(); ok(d); };
     el.onerror = function() { end(); ng(new Error('GAS接続失敗')); };
-    el.src = GAS_URL + (GAS_URL.indexOf('?') < 0 ? '?' : '&') + q + '&key=' + encodeURIComponent(staffKey) + '&callback=' + cb;
+    el.src = GAS_URL + '?key=' + encodeURIComponent(staffKey) + '&' + q + '&callback=' + cb;
     document.body.appendChild(el);
   });
 }
 function showStats(s) {
   if (!s) return;
-  document.getElementById('cnt').textContent = '入場済 ' + s.checkedIn + ' / ' + s.total + ' 名';
-  document.getElementById('open-cnt').textContent = (s.openCheckedIn || 0) + ' 名';
-  document.getElementById('msg').textContent = '';
+  byId('cnt').textContent = '入場済 ' + s.checkedIn + ' / ' + s.total + ' 名';
+  byId('open-cnt').textContent = (s.openCheckedIn || 0) + ' 名';
+  if (typeof s.paddleLeft === 'number') byId('paddle-cnt').textContent = s.paddleLeft + ' 本';
+  byId('msg').textContent = '';
 }
 async function loadStats() {
   try { showStats(await jsonp('action=stats&mode=' + encodeURIComponent(scanMode))); }
-  catch (e) { document.getElementById('cnt').textContent = '取得エラー'; document.getElementById('msg').textContent = e.message; }
+  catch (e) { byId('cnt').textContent = '取得エラー'; byId('msg').textContent = e.message; }
+}
+async function savePaddle() {
+  const r = await jsonp('action=setPaddle&count=' + encodeURIComponent(byId('paddle-set').value) + '&mode=' + encodeURIComponent(scanMode));
+  if (r && r.stats) showStats(r.stats);
+}
+async function confirmPaddle() {
+  if (!lastScanId) return;
+  const r = await jsonp('action=lend&id=' + encodeURIComponent(lastScanId) + '&mode=' + encodeURIComponent(scanMode));
+  byId('paddle-alert').style.display = 'none'; byId('paddle-btn').style.display = 'none';
+  if (r && r.stats) showStats(r.stats);
+  autoTimer = setTimeout(resume, 1500);
 }
 async function loadList() {
-  const st = document.getElementById('l-st');
-  st.textContent = '読み込み中...';
-  try {
-    const d = await jsonp('action=list');
-    const items = (d && d.items) ? d.items : [];
-    const tb = document.getElementById('l-body');
-    tb.textContent = '';
-    items.forEach(function(it) {
-      const tr = document.createElement('tr');
-      [it.entryType, it.name, it.time].forEach(function(v) {
-        const td = document.createElement('td');
-        td.textContent = v;
-        tr.appendChild(td);
-      });
-      tb.appendChild(tr);
-    });
-    document.getElementById('l-wrap').style.display = items.length ? 'block' : 'none';
-    st.textContent = '入場済み: ' + items.length + ' 件';
-    return items;
-  } catch (e) { st.textContent = '失敗: ' + e.message; return null; }
+  const st = byId('l-st'); st.textContent = '読み込み中...';
+  const d = await jsonp('action=list'), items = (d && d.items) ? d.items : new Array(), tb = byId('l-body');
+  tb.textContent = '';
+  items.forEach(function(it) {
+    const tr = document.createElement('tr');
+    new Array(it.entryType, it.name, it.time).forEach(function(v) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+  byId('l-wrap').style.display = items.length ? 'block' : 'none';
+  st.textContent = '入場済み: ' + items.length + ' 件';
+  return items;
 }
 async function dlCsv() {
-  const items = await loadList();
-  if (!items || !items.length) return;
+  const items = await loadList(); if (!items.length) return;
   const esc = function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-  const rows = [['区分','お名前','ステータス','入場日時'].map(esc).join(',')];
-  items.forEach(function(i) { rows.push([i.entryType, i.name, i.status, i.time].map(esc).join(',')); });
+  const rows = new Array(new Array('区分','お名前','ステータス','入場日時').map(esc).join(','));
+  items.forEach(function(i) { rows.push(new Array(i.entryType, i.name, i.status, i.time).map(esc).join(',')); });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
-  a.download = 'checked_in.csv';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  a.href = URL.createObjectURL(new Blob(new Array('\uFEFF' + rows.join('\r\n')), { type: 'text/csv;charset=utf-8;' }));
+  a.download = 'checked_in.csv'; document.body.appendChild(a); a.click(); a.remove();
 }
 async function startCam() {
-  if (typeof window.jsQR !== 'function') { alert('QRプログラム読込中です。2秒後に再タップしてください'); return; }
-  try {
-    const v = document.getElementById('video');
-    v.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    await v.play();
-    document.getElementById('start-btn').style.display = 'none';
-    document.getElementById('video-wrap').style.display = 'block';
-    setInterval(tick, 180);
-  } catch (e) { alert('カメラ起動エラー: ' + e.name); }
+  if (typeof window.jsQR !== 'function') { alert('読込中です。2秒後に再タップしてください'); return; }
+  const v = byId('video');
+  v.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  await v.play(); byId('start-btn').style.display = 'none'; byId('video-wrap').style.display = 'block';
+  setInterval(tick, 180);
 }
 function tick() {
   if (paused || sending) return;
-  const v = document.getElementById('video');
-  if (v.readyState < 2 || !v.videoWidth) return;
-  const side = Math.min(v.videoWidth, v.videoHeight), sz = Math.min(640, side);
-  const c = document.getElementById('cv'); c.width = sz; c.height = sz;
+  const v = byId('video'); if (v.readyState < 2 || !v.videoWidth) return;
+  const side = Math.min(v.videoWidth, v.videoHeight), sz = Math.min(640, side), c = byId('cv');
+  c.width = sz; c.height = sz;
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, sz, sz);
   const r = window.jsQR(ctx.getImageData(0, 0, sz, sz).data, sz, sz, { inversionAttempts: 'attemptBoth' });
   if (r && r.data) sendId(r.data);
 }
 async function manualGo() {
-  const q = document.getElementById('m-id').value.trim();
-  const box = document.getElementById('s-list');
-  if (!q) return;
+  const q = byId('m-id').value.trim(), box = byId('s-list'); if (!q) return;
   box.textContent = '検索中...';
-  try {
-    const d = await jsonp('search=' + encodeURIComponent(q));
-    renderChoices((d && d.candidates) ? d.candidates : [], box);
-  } catch (e) { box.textContent = '検索エラー: ' + e.message; }
+  const d = await jsonp('search=' + encodeURIComponent(q));
+  renderChoices((d && d.candidates) ? d.candidates : new Array(), box);
 }
 function renderChoices(list, box) {
-  box.textContent = '';
-  if (!list.length) { box.textContent = '該当する方が見つかりませんでした'; return; }
-  const guide = document.createElement('div');
-  guide.textContent = list.length + '件見つかりました。該当する方を選んでください';
-  guide.style.cssText = 'font-size:.82rem;color:#555;margin-bottom:6px';
-  box.appendChild(guide);
+  box.textContent = ''; if (!list.length) { box.textContent = '該当なし'; return; }
   list.forEach(function(it) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.style.cssText = 'display:block;width:100%;text-align:left;background:#f8f9fa;color:#111;border:1px solid #ccc;padding:10px;margin:6px 0;white-space:pre-line;line-height:1.45';
-    b.textContent = it.name + ' 様（' + it.id + '）\n' + (it.course || '未記入') + ' / ' + (it.timeSlot || '時間枠なし') + ' [' + it.status + ']';
-    b.onclick = function() { confirmChoice(it, list, box); };
-    box.appendChild(b);
-  });
+const b = document.createElement('button'); b.type = 'button';
+b.style.cssText = 'display:block;width:100%;text-align:left;background:#f8f9fa;border:1px solid #ccc;white-space:pre-line';
+b.textContent = it.name + ' 様（' + it.id + '）\n' + (it.course || '未記入') + ' / ' + (it.timeSlot || '') + ' [' + it.status + ']';
+b.onclick = function() { confirmChoice(it, list, box); }; box.appendChild(b);
+});
 }
 function confirmChoice(it, list, box) {
-  box.textContent = '';
-  const p = document.createElement('div');
-  p.style.cssText = 'padding:10px;border:2px solid #007bff;border-radius:8px;background:#eef6ff;white-space:pre-line;line-height:1.5';
-  p.textContent = '選択中: ' + it.name + ' 様（' + it.id + '）\n' + (it.course || '未記入') + ' / ' + (it.timeSlot || '時間枠なし') + ' [' + it.status + ']';
-  const go = document.createElement('button');
-  go.type = 'button';
-  go.textContent = 'この方を受付する';
-  go.style.cssText = 'background:#28a745;color:#fff;font-weight:bold';
-  go.onclick = function() { box.textContent = ''; sendId(it.id); };
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.textContent = '選び直す';
-  back.style.cssText = 'background:#eee;color:#333';
-  back.onclick = function() { renderChoices(list, box); };
-  p.appendChild(document.createElement('br'));
-  p.appendChild(go);
-  p.appendChild(back);
-  box.appendChild(p);
+box.textContent = it.name + ' 様（' + it.id + '）\n' + (it.course || '未記入') + ' / ' + (it.timeSlot || '') + ' ';
+const go = document.createElement('button'); go.type = 'button'; go.textContent = 'この方を受付する';
+go.style.cssText = 'background:#28a745;color:#fff;font-weight:bold';
+go.onclick = function() { box.textContent = ''; sendId(it.id); };
+const bk = document.createElement('button'); bk.type = 'button'; bk.textContent = '選び直す';
+bk.onclick = function() { renderChoices(list, box); };
+box.appendChild(go); box.appendChild(bk);
 }
 async function sendId(id, force) {
-  if (sending) return;
-  sending = true; paused = true; lastScanId = id;
-  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
-  try {
-    const q = 'id=' + encodeURIComponent(id) + '&mode=' + encodeURIComponent(scanMode) + (force ? '&force=1' : '');
-    const res = await jsonp(q);
-    const b = document.getElementById('result-box');
-    b.className = res.status; b.style.display = 'block';
-    document.getElementById('r-st').textContent = res.message;
-    document.getElementById('r-nm').textContent = res.name ? res.name + ' 様' : '';
-    document.getElementById('r-id').textContent = res.id ? 'ID: ' + res.id : '';
-    const slot = document.getElementById('r-slot');
-    const lines = [];
-    if (res.course) lines.push('確定/区分: ' + res.course);
-    if (res.timeSlot) lines.push('応募時の希望: ' + res.timeSlot);
-    slot.textContent = lines.join('\n');
-    slot.style.display = lines.length ? 'block' : 'none';
-    document.getElementById('force-btn').style.display = res.wrongTime ? 'inline-block' : 'none';
-    document.getElementById('m-id').value = '';
-    showStats(res.stats);
-    if (res.status === 'success') autoTimer = setTimeout(resume, 2000);
-  } catch (e) { alert('通信エラー: ' + e.message); paused = false; }
-  finally { sending = false; }
+if (sending) return;
+sending = true; paused = true; lastScanId = id;
+if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+try {
+const res = await jsonp('id=' + encodeURIComponent(id) + '&mode=' + encodeURIComponent(scanMode) + (force ? '&force=1' : ''));
+const b = byId('result-box'); b.className = res.status; b.style.display = 'block';
+byId('r-st').textContent = res.message;
+byId('r-nm').textContent = res.name ? res.name + ' 様' : '';
+byId('r-id').textContent = res.id ? 'ID: ' + res.id : '';
+const slot = byId('r-slot'), lines = new Array();
+if (res.course) lines.push('確定/区分: ' + res.course);
+if (res.timeSlot) lines.push('応募時の希望: ' + res.timeSlot);
+slot.textContent = lines.join('\n'); slot.style.display = lines.length ? 'block' : 'none';
+byId('force-btn').style.display = res.wrongTime ? 'inline-block' : 'none';
+const pad = Boolean(res.needsPaddle);
+byId('paddle-alert').style.display = pad ? 'block' : 'none';
+byId('paddle-btn').style.display = pad ? 'inline-block' : 'none';
+byId('m-id').value = ''; showStats(res.stats);
+if (res.status === 'success' && !pad) autoTimer = setTimeout(resume, 2000);
+} finally { sending = false; }
 }
 function resume() {
-  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
-  document.getElementById('result-box').style.display = 'none';
-  paused = false;
+if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+byId('result-box').style.display = 'none'; paused = false;
 }
 function setAppVisible(show) {
-  document.getElementById('lock-screen').style.display = show ? 'none' : 'block';
-  Array.prototype.forEach.call(document.body.children, function(el) {
-    if (el.id !== 'lock-screen' && el.id !== 'video-wrap' && el.id !== 'result-box' && el.tagName !== 'SCRIPT' && el.tagName !== 'CANVAS') {
-      el.style.display = show ? '' : 'none';
-    }
-  });
+byId('lock-screen').style.display = show ? 'none' : 'block';
+Array.prototype.forEach.call(document.body.children, function(el) {
+if (el.id !== 'lock-screen' && el.id !== 'video-wrap' && el.id !== 'result-box' && el.tagName !== 'SCRIPT' && el.tagName !== 'CANVAS') el.style.display = show ? '' : 'none';
+});
 }
 async function unlock() {
-  const v = document.getElementById('pw-in').value.trim();
-  const m = document.getElementById('pw-msg');
-  if (!v) return;
-  m.textContent = '確認中...';
-  staffKey = v;
-  try {
-    const r = await jsonp('action=auth');
-    if (r && r.ok) {
-      sessionStorage.setItem('staffKey', v);
-      m.textContent = '';
-      setAppVisible(true);
-      loadStats();
-    } else {
-      staffKey = '';
-      sessionStorage.removeItem('staffKey');
-      m.textContent = 'パスコードが違います';
-    }
-  } catch (e) { m.textContent = '確認エラー: ' + e.message; }
+const v = byId('pw-in').value.trim(), m = byId('pw-msg'); if (!v) return;
+m.textContent = '確認中...'; staffKey = v;
+const r = await jsonp('action=auth');
+if (r && r.ok) { sessionStorage.setItem('staffKey', v); m.textContent = ''; setAppVisible(true); loadStats(); }
+else { staffKey = ''; sessionStorage.removeItem('staffKey'); m.textContent = 'パスコードが違います'; }
 }
 setMode(scanMode);
 if (staffKey) { setAppVisible(true); loadStats(); } else { setAppVisible(false); }
