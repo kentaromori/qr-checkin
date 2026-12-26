@@ -39,18 +39,6 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <div id="msg" style="font-size:.8rem;color:#c00"></div>
 <button class="sub" type="button" onclick="loadStats()">人数を更新</button>
 </div>
-<div class="card">
-<div style="font-size:.9rem;color:#555">貸出パドル残り</div>
-<div id="paddle-cnt" class="cnt">20 本</div>
-<input id="paddle-set" type="number" min="0" value="20" style="width:90px">
-<button class="sub" type="button" onclick="savePaddle()">本数を設定</button>
-</div>
-<div class="card">
-<div style="font-size:.82rem;color:#555">現在の受付モード</div>
-<button id="mode-AM" type="button" onclick="setMode('AM')">AM受付</button>
-<button id="mode-PM" type="button" onclick="setMode('PM')">PM受付</button>
-<button id="mode-ALL" type="button" onclick="setMode('ALL')">制限なし</button>
-</div>
 <button id="start-btn" type="button" onclick="startCam()">カメラを起動して自動スキャン</button>
 <div id="video-wrap"><video id="video" playsinline muted autoplay></video><div class="frame"></div></div>
 <div id="result-box">
@@ -67,6 +55,18 @@ th,td{padding:6px;border-bottom:1px solid #e5e5e5}
 <input id="m-id" placeholder="名前の一部 または ID">
 <button type="button" style="background:#555;color:#fff" onclick="manualGo()">検索</button>
 <div id="s-list" style="margin-top:8px;text-align:left;font-size:.9rem"></div>
+</div>
+<div class="card">
+<div style="font-size:.9rem;color:#555">貸出パドル残り</div>
+<div id="paddle-cnt" class="cnt">20 本</div>
+<input id="paddle-set" type="number" min="0" value="20" style="width:90px">
+<button class="sub" type="button" onclick="savePaddle()">本数を設定</button>
+</div>
+<div class="card">
+<div style="font-size:.82rem;color:#555">現在の受付モード</div>
+<button id="mode-AM" type="button" onclick="setMode('AM')">AM受付</button>
+<button id="mode-PM" type="button" onclick="setMode('PM')">PM受付</button>
+<button id="mode-ALL" type="button" onclick="setMode('ALL')">制限なし</button>
 </div>
 <div class="card">
 <div style="font-weight:bold">入場者リスト</div>
@@ -176,7 +176,7 @@ async function manualGo() {
 function renderChoices(list, box) {
   box.textContent = ''; if (!list.length) { box.textContent = '該当なし'; return; }
   list.forEach(function(it) {
-const b = document.createElement('button'); b.type = 'button';
+    const b = document.createElement('button'); b.type = 'button';
 b.style.cssText = 'display:block;width:100%;text-align:left;background:#f8f9fa;border:1px solid #ccc;white-space:pre-line';
 b.textContent = it.name + ' 様（' + it.id + '）\n' + (it.course || '未記入') + ' / ' + (it.timeSlot || '') + ' [' + it.status + ']';
 b.onclick = function() { confirmChoice(it, list, box); }; box.appendChild(b);
